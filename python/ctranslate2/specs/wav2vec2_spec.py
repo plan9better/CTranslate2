@@ -44,6 +44,16 @@ class Wav2Vec2Spec(model_spec.LanguageModelSpec):
     def get_vocabulary_size(self):
         return int(self.vocab_size.numpy())
 
+class VadHeadSpec(model_spec.LayerSpec):
+    def __init__(self):
+        self.pre = [
+            common_spec.LayerNormSpec(),
+            common_spec.LinearSpec(),
+        ]
+        self.conv = [
+            common_spec.Conv1DSpec(),
+        ]
+        self.out = common_spec.LinearSpec()
 
 class Wav2Vec2LayerNormConvLayer(model_spec.LayerSpec):
     def __init__(self):
@@ -70,3 +80,4 @@ class Wav2Vec2EncoderSpec(model_spec.LayerSpec):
         ]
         if not return_hidden:
             self.lm_head = common_spec.LinearSpec()
+            self.vad_head = VadHeadSpec()

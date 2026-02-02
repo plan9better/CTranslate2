@@ -70,6 +70,7 @@ class TransformersConverter(Converter):
     def __init__(
         self,
         model_name_or_path: str,
+        temporal_head,
         activation_scales: Optional[str] = None,
         copy_files: Optional[List[str]] = None,
         load_as_float16: bool = False,
@@ -96,6 +97,7 @@ class TransformersConverter(Converter):
           trust_remote_code: Allow converting models using custom code.
         """
         self._model_name_or_path = model_name_or_path
+        self._temporal_head = temporal_head
         self._activation_scales = activation_scales
         self._copy_files = copy_files
         self._load_as_float16 = load_as_float16
@@ -139,6 +141,12 @@ class TransformersConverter(Converter):
                 kwargs["trust_remote_code"] = self._trust_remote_code
 
             model = self.load_model(model_class, self._model_name_or_path, **kwargs)
+            vad_head = self._temporal_head(1920, mid=256)
+            vad_head_state = torch.load(
+                "model/pytorch_model.bin"
+            )
+            vad_head.load_state_dict(vad_head_state)
+            model.vad_head = vad_head
 
             tokenizer_kwargs = {}
             if self._trust_remote_code:
@@ -1072,6 +1080,18 @@ class Wav2Vec2Loader(BartLoader):
         return_hidden = getattr(model.wav2vec2.config, "return_hidden", False)
         if not return_hidden:
             self.set_linear(spec.lm_head, model.lm_head)
+            self.set_vad_head(spec.vad_head, model.vad_head)
+
+    def set_conv1d(self, spec, module):
+        spec.weight = module.weight
+        if module.bias is not None:
+            spec.bias = module.bias
+
+    def set_vad_head(self, spec, module):
+        self.set_layer_norm(spec.pre[0], module.pre[0])
+        self.set_linear(spec.pre[1], module.pre[1])
+        self.set_conv1d(spec.conv[0], module.conv[0])
+        self.set_linear(spec.out, module.out)
 
     def set_common_layers(self, spec, module):
         self.set_layer_norm(spec.layer_norm, module.layer_norm)
